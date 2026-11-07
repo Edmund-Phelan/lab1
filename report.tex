@@ -56,6 +56,12 @@ Y = 0.299R + 0.587G + 0.114B
 \end{equation}
 The result is rounded to the nearest integer and returned as a 2D \texttt{uint8} array.
 \subsection{Blurring}
+The grayscale image is blurred with a Gaussian kernel, which replaces each pixel with a weighted average of its neighbours. The weight at offset $(x, y)$ from the centre is:
+\begin{equation}
+G(x, y) = \frac{1}{W} \exp\left(-\frac{x^2 + y^2}{2\sigma^2}\right)
+\label{eq:gaussian}
+\end{equation}
+where $W$ makes the weights sum to 1. The kernel extends $3\sigma$ pixels from the centre, so our value of $\sigma = 1$ gives a $7 \times 7$ kernel.
 \subsection{Thresholding}
 Binary thresholding was applied to the grayscale image to separate the foreground object from the background. The function accepts a 2D NumPy array and compares each pixel's intensity against a fixed threshold of 240. Pixels greater than or equal to the threshold are assigned 255 (white), while the remaining pixels are assigned 0 (black). The resulting binary image is returned as a NumPy array of type `uint8` for further processing.
 
@@ -93,6 +99,7 @@ Border detection was applied to the binary image from the thresholding step to f
 \subsection{Grayscale}
 The weights in (\ref{eq:luma}) are the ITU-R BT.601 luma coefficients, a standard for converting colour to grayscale. Our eyes are most sensitive to green and least sensitive to blue, so weighting the channels this way keeps the relative brightness of the image as we perceive it, rather than taking a plain average of the three channels. This preserves the contrast between the object and its background that the later thresholding step depends on. The 2D check means the function also accepts images that are already grayscale, so it can be safely applied to any input.
 \subsection{Blurring}
+Blurring removes small changes in brightness, so that texture and noise do not become extra regions after thresholding. A Gaussian weights the closest pixels most, giving a smoother result than a plain average. Stopping the kernel at $3\sigma$ keeps about 99.7\% of the curve along each axis while keeping the kernel small. Normalising by $W$ preserves the overall brightness, and floating point avoids rounding errors. Two 1D passes would be faster, but one 2D kernel matches (\ref{eq:gaussian}) directly and is fast enough for our images.
 \subsection{Thresholding}
 A fixed threshold of 127 was initially selected because it is approximately the midpoint of the 8-bit grayscale intensity range (0–255), however after testing this with various images we decided to change this value to 240 because our images had white backgrounds. NumPy's "np.where()" was used to apply the threshold across the entire image without explicit loops. The output was converted to `uint8` to maintain compatibility with other image-processing operations while minimizing memory usage.
 
@@ -103,6 +110,7 @@ The Sobel filters were built by hand because OpenCV is not allowed for this lab.
 \subsection{Grayscale}
 Grayscaling worked well on images 01, 03 and 04 (Fig.~\ref{fig:transforms} and Fig.~\ref{fig:others}): their colours map to clearly different intensities, so no regions merged. Image 02 exposed the main weakness of a fixed weighted sum. Superman's red cape and blue suit end up at very similar gray levels, because different combinations of $R$, $G$ and $B$ can produce the same $Y$ in (\ref{eq:luma}). Only his shorts remain slightly distinguishable. This colour information is lost permanently, so later stages cannot separate these regions. Given more time, we would detect edges on each colour channel separately, or convert to a colour space such as HSV and use hue, so that colours with equal brightness stay distinct.
 \subsection{Blurring}
+We tested $\sigma$ values of 0.5, 1, 2 and 4 and counted how many separate pieces each border image broke into. With $\sigma = 1$, image 01 dropped from 116 pieces to 33 and image 02 from 74 to 42. Larger values failed on image 04, whose outline is a thin black line between two bright areas. At $\sigma = 2$, the blur lightened the line above the threshold and the pieces rose from 7 to 49. A low count is not always better either, as image 01 lost most of its lower outline at $\sigma = 4$. We therefore used $\sigma = 1$ for all images, although tuning $\sigma$ for each image would work better.
 \subsection{Thresholding}
 Thresholding successfully converted the grayscale image into a binary representation. However, testing revealed that for our initial threshold value of 127, aspects of the foreground objects with similar intensities to the background were detected as the background (i.e. white), as shown in Fig.~\ref{fig:thresh127}.
 
